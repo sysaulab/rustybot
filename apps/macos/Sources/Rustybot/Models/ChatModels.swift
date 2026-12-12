@@ -1,7 +1,7 @@
 import Foundation
 import RustybotKit
 
-struct ChatItem: Identifiable, Sendable {
+struct ChatItem: Identifiable, Sendable, Equatable {
     enum Role: String, Sendable {
         case user
         case assistant
@@ -53,7 +53,7 @@ struct ChatItem: Identifiable, Sendable {
     }
 }
 
-struct ToolActivity: Identifiable, Sendable {
+struct ToolActivity: Identifiable, Sendable, Equatable {
     enum State: String, Sendable {
         case running
         case succeeded

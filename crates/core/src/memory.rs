@@ -134,6 +134,109 @@ pub fn promote(
     Ok(node)
 }
 
+#[derive(Clone, Debug)]
+pub struct ModifyOutcome {
+    pub node: MemoryNode,
+    pub changed: bool,
+    pub year_changed: bool,
+    pub timeline_rebuilt: bool,
+}
+
+/// Correct an existing node in place. A correction is not a reinforcement:
+/// kind, provenance, span, and salience are preserved, while the content (and
+/// optionally the event year) and the embedding are updated.
+pub fn modify(
+    store: &dyn MemoryStore,
+    embedder: &dyn Embedder,
+    tenant: TenantId,
+    node_id: NodeId,
+    content: &str,
+    event_year: Option<i32>,
+    now_ms: i64,
+) -> Result<ModifyOutcome> {
+    if content.trim().is_empty() {
+        bail!("memory content must not be empty");
+    }
+    let mut node = store
+        .get_node(tenant, node_id)?
+        .ok_or_else(|| anyhow!("node {node_id} not found"))?;
+    if node.kind == MemoryKind::EraSummary {
+        bail!("EraSummary nodes are produced by rollup_era and cannot be modified");
+    }
+
+    let content_changed = node.content != content;
+    let year_changed = event_year.is_some_and(|year| node.event_year != Some(year));
+    if !content_changed && !year_changed {
+        return Ok(ModifyOutcome {
+            node,
+            changed: false,
+            year_changed: false,
+            timeline_rebuilt: false,
+        });
+    }
+
+    // A year-only correction preserves the existing vector data and lets
+    // `put_node` rewrite only its header from the updated node.
+    let embedding = if content_changed {
+        Some(
+            embedder
+                .embed_documents(&[content.to_string()])?
+                .into_iter()
+                .next()
+                .ok_or_else(|| anyhow!("embedder returned no vector"))?,
+        )
+    } else {
+        None
+    };
+
+    node.content = content.to_string();
+    if let Some(year) = event_year {
+        node.event_year = Some(year);
+    }
+    node.updated_at_ms = now_ms;
+
+    store.put_node(&node, embedding.as_deref())?;
+
+    let timeline_rebuilt = year_changed && node.kind == MemoryKind::Episodic;
+    if timeline_rebuilt {
+        rebuild_timeline(store, tenant, now_ms)?;
+    }
+
+    Ok(ModifyOutcome {
+        node,
+        changed: true,
+        year_changed,
+        timeline_rebuilt,
+    })
+}
+
+/// Rebuild the tenant's `NextInTimeline` chain from scratch. Only Episodic
+/// nodes participate; undated ones sort last, mirroring `link_timeline`.
+fn rebuild_timeline(store: &dyn MemoryStore, tenant: TenantId, now_ms: i64) -> Result<()> {
+    store.delete_edges_of_kind(tenant, EdgeKind::NextInTimeline)?;
+    let filter = NodeFilter {
+        kinds: vec![MemoryKind::Episodic],
+        ..Default::default()
+    };
+    let mut episodic = store.scan_nodes(tenant, &filter, usize::MAX)?;
+    episodic.sort_by_key(|n| (n.event_year.unwrap_or(i32::MAX), n.created_at_ms, n.id));
+    let edges: Vec<MemoryEdge> = episodic
+        .windows(2)
+        .map(|pair| {
+            MemoryEdge::new(
+                tenant,
+                pair[0].id,
+                pair[1].id,
+                EdgeKind::NextInTimeline,
+                0.9,
+                now_ms,
+            )
+        })
+        .collect();
+    store.put_edges_bulk(&edges)?;
+    Ok(())
+}
+
 pub fn rollup_era(
     store: &dyn MemoryStore,
     embedder: &dyn Embedder,

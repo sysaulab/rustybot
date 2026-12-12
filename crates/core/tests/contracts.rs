@@ -107,6 +107,71 @@ fn conformance(store: &dyn MemoryStore, dir: &Path) {
     assert_eq!(incoming.len(), 1);
     assert_eq!(incoming[0].from, a);
 
+    // Edge deletion removes both adjacency directions and is idempotent.
+    store.delete_edge(t1, a, b, EdgeKind::Semantic).unwrap();
+    assert!(
+        store
+            .neighbors(t1, a, Direction::Out, &[EdgeKind::Semantic], 10)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        store
+            .neighbors(t1, b, Direction::In, &[], 10)
+            .unwrap()
+            .is_empty()
+    );
+    store.delete_edge(t1, a, b, EdgeKind::Semantic).unwrap();
+
+    // Tenant isolation: deleting in t2 never touches t1.
+    store
+        .delete_edge(t2, a, c, EdgeKind::NextInTimeline)
+        .unwrap();
+    assert_eq!(
+        store
+            .neighbors(t1, a, Direction::Out, &[EdgeKind::NextInTimeline], 10)
+            .unwrap()
+            .len(),
+        1
+    );
+    store.put_edge(&e1).unwrap();
+
+    // Bulk kind deletion removes only that kind, in both directions.
+    let e3 = rustybot_core::domain::MemoryEdge::new(t1, b, c, EdgeKind::NextInTimeline, 0.9, 1_003);
+    store.put_edge(&e3).unwrap();
+    assert_eq!(
+        store
+            .delete_edges_of_kind(t1, EdgeKind::NextInTimeline)
+            .unwrap(),
+        2
+    );
+    assert!(
+        store
+            .neighbors(t1, a, Direction::Out, &[EdgeKind::NextInTimeline], 10)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        store
+            .neighbors(t1, c, Direction::In, &[EdgeKind::NextInTimeline], 10)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        store
+            .neighbors(t1, a, Direction::Out, &[EdgeKind::Semantic], 10)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        store
+            .delete_edges_of_kind(t2, EdgeKind::NextInTimeline)
+            .unwrap(),
+        0
+    );
+    store.put_edge(&e2).unwrap();
+
     // Vector iteration (header + raw data).
     let mut seen = 0;
     store
@@ -123,6 +188,22 @@ fn conformance(store: &dyn MemoryStore, dir: &Path) {
     promoted.kind = MemoryKind::Biographical;
     store.put_node(&promoted, None).unwrap();
     assert_eq!(store.get_vector(t1, a).unwrap().unwrap(), vec![0.6, 0.8]);
+
+    // A year-only write preserves vector data but rewrites the header.
+    let mut redated = promoted.clone();
+    redated.event_year = Some(1991);
+    store.put_node(&redated, None).unwrap();
+    assert_eq!(store.get_vector(t1, a).unwrap().unwrap(), vec![0.6, 0.8]);
+    let mut header_year = None;
+    store
+        .for_each_vector(t1, &mut |header, _| {
+            if header.node_id == a {
+                header_year = header.event_year;
+            }
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(header_year, Some(1991));
 
     // Scratchpad CAS.
     let mut sp = Scratchpad::empty(t1);

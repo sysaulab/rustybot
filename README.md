@@ -48,12 +48,16 @@ never runs `rustup update` or `cargo update`.
 - Full Xcode is not required; it is only needed for `swift test`.
 
 The app starts `rustybot-service` on first launch. Onboarding defaults to a
-local Ollama endpoint (`http://localhost:11434/v1`, `beam:cloud`), stores the
-API key in the macOS Keychain, and keeps memories, weights, and tokenizers under
-`~/.rustybot`. Settings → Model lists the provider's models with context and
-capability metadata, sets the assistant name (default Rusty), and chooses the
-tokenizer; Settings → Prompt edits the biographer prompt. Changes apply to the
-next turn.
+local Ollama endpoint (`http://localhost:11434/v1`, `beam:cloud`) and offers a
+Host preset menu for local OpenAI-compatible servers (Ollama, LM Studio,
+llama.cpp, vLLM) and cloud providers (OpenAI, Anthropic, Google Gemini,
+DeepSeek, Groq, Mistral, OpenRouter, xAI, Together AI); the Base URL stays
+editable for custom hosts. Apply & Test saves a typed API key, applies the host
+and model, and probes that host. The key lives in the macOS Keychain, and
+memories, weights, and tokenizers stay under `~/.rustybot`. Settings → Model
+lists the provider's models with context and capability metadata, sets the
+assistant name (default Rusty), and chooses the tokenizer; Settings → Prompt
+edits the biographer prompt. Changes apply to the next turn.
 
 Rustybot stays in the menu bar and Dock when its window closes. The chat is one
 continuous timeline merged across all stored sessions: recent messages load on

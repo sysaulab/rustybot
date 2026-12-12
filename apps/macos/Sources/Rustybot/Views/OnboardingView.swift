@@ -27,15 +27,28 @@ struct OnboardingView: View {
                 .padding(.bottom, 4)
 
                 SectionCard(loc.t("Model provider")) {
+                    ProviderHostPicker(baseUrl: $baseUrl)
                     TextField(loc.t("Base URL"), text: $baseUrl)
                         .textFieldStyle(.roundedBorder)
                     TextField(loc.t("Model"), text: $model)
                         .textFieldStyle(.roundedBorder)
-                    SecureField(loc.t("API key (optional for local Ollama)"), text: $apiKey)
+                    SecureField(loc.t("API key (optional for local servers)"), text: $apiKey)
                         .textFieldStyle(.roundedBorder)
+                    if providerDraftDiffers && app.apiKeySet {
+                        Label(
+                            loc.t("The stored API key will be sent to this host. Replace it below if it belongs to another provider."),
+                            systemImage: "exclamationmark.triangle"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                    }
                     HStack(spacing: 10) {
                         Button(loc.t("Apply & Test")) {
                             Task {
+                                if !apiKey.isEmpty {
+                                    await app.saveApiKey(apiKey)
+                                    apiKey = ""
+                                }
                                 _ = await app.applySettings(.object([
                                     "model": .string(model),
                                     "base_url": .string(baseUrl),
@@ -47,7 +60,7 @@ struct OnboardingView: View {
                             ProgressView().controlSize(.small)
                         }
                         Spacer()
-                        if let error = app.providerError {
+                        if let error = app.providerError, !providerDraftDiffers {
                             Text(loc.t("The model provider could not be reached."))
                                 .font(.caption)
                                 .foregroundStyle(.red)
@@ -56,7 +69,11 @@ struct OnboardingView: View {
                         }
                     }
 
-                    if app.isRefreshingModels {
+                    if providerDraftDiffers {
+                        Text(loc.t("Apply & Test to load models for this host."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if app.isRefreshingModels {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
                             Text(loc.t("Loading models…"))
@@ -180,6 +197,13 @@ struct OnboardingView: View {
         baseUrl = settings.baseUrl
     }
 
+    /// True when the Base URL draft differs from the applied host; the visible
+    /// catalog belongs to the persisted host until the draft is applied.
+    private var providerDraftDiffers: Bool {
+        guard let saved = app.settings?.baseUrl else { return false }
+        return ProviderPreset.normalize(baseUrl) != ProviderPreset.normalize(saved)
+    }
+
     private func metadataLine(_ info: ModelInfo) -> String {
         var parts = [loc.t("%@ context", info.formattedContextWindow)]
         if let size = info.parameterSize { parts.append(size) }
@@ -229,7 +253,9 @@ struct OnboardingView: View {
             "language": .string(app.languagePreference.effectiveCode),
             "onboarding_complete": .bool(true),
         ]
-        if let info = app.effectiveCatalog.first(where: { $0.id == model }) {
+        if !providerDraftDiffers,
+           let info = app.effectiveCatalog.first(where: { $0.id == model })
+        {
             if info.contextWindow > 0 {
                 patch["context_window"] = .number(Double(info.contextWindow))
             }

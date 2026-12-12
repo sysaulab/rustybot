@@ -81,9 +81,9 @@ struct SettingsView: View {
         }
         .onChange(of: app.settings?.model) { _, newValue in
             guard let newValue, newValue != model else { return }
-            // Do not clobber an unsaved persona draft when the catalog menu
-            // switches models.
-            loadModelFields()
+            // Do not clobber an unsaved persona or host draft when the
+            // catalog menu switches models.
+            loadModelFields(preserveProviderDraft: true)
         }
     }
 
@@ -135,10 +135,23 @@ struct SettingsView: View {
     private var modelTab: some View {
         Form {
             Section(loc.t("Provider")) {
+                ProviderHostPicker(baseUrl: $baseUrl)
                 TextField(loc.t("Base URL"), text: $baseUrl)
                 TextField(loc.t("Model"), text: $model)
+                if providerDraftDiffers && app.apiKeySet {
+                    Label(
+                        loc.t("The stored API key will be sent to this host. Replace it below if it belongs to another provider."),
+                        systemImage: "exclamationmark.triangle"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                }
 
-                if app.isRefreshingModels {
+                if providerDraftDiffers {
+                    Text(loc.t("Apply & Test to load models for this host."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if app.isRefreshingModels {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text(loc.t("Loading models…"))
@@ -219,7 +232,7 @@ struct SettingsView: View {
                     }
                     Spacer()
                 }
-                if let error = app.providerError {
+                if let error = app.providerError, !providerDraftDiffers {
                     Text(loc.t("The model provider could not be reached."))
                         .font(.caption)
                         .foregroundStyle(.red)
@@ -560,6 +573,14 @@ struct SettingsView: View {
         !customTokenizerPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// True when the Base URL draft differs from the host the engine has
+    /// applied. The visible catalog belongs to the persisted host until the
+    /// draft is applied.
+    private var providerDraftDiffers: Bool {
+        guard let saved = app.settings?.baseUrl else { return false }
+        return ProviderPreset.normalize(baseUrl) != ProviderPreset.normalize(saved)
+    }
+
     private var canSave: Bool {
         if app.supportsPersonaSettings {
             let prompt = systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -706,10 +727,14 @@ struct SettingsView: View {
         }
     }
 
-    private func loadModelFields() {
+    private func loadModelFields(preserveProviderDraft: Bool = false) {
         guard let settings = app.settings else { return }
+        if !preserveProviderDraft
+            || ProviderPreset.normalize(baseUrl) == ProviderPreset.normalize(settings.baseUrl)
+        {
+            baseUrl = settings.baseUrl
+        }
         model = settings.model
-        baseUrl = settings.baseUrl
         contextWindow = String(settings.contextWindow)
         compactAt = settings.compactAtRatio * 100
         compactTo = settings.compactToRatio * 100
@@ -732,6 +757,12 @@ struct SettingsView: View {
     }
 
     private func applyProvider() async {
+        // Save a typed key first so a cloud host can be probed in one step;
+        // mirrors save().
+        if !apiKey.isEmpty {
+            await app.saveApiKey(apiKey)
+            apiKey = ""
+        }
         _ = await app.applySettings(.object([
             "model": .string(model),
             "base_url": .string(baseUrl),

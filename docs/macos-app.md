@@ -103,7 +103,10 @@ cargo build --release -p rustybot-service
   asset exists. Choose a family or custom path in Settings → Model → Tokenizer.
 - **Model list is empty** — open Settings → Model and press "Refresh models";
   the provider must answer `/v1/models`. Ollama metadata needs a local port
-  11434; remote OpenAI-compatible servers return IDs only.
+  11434; remote OpenAI-compatible servers return IDs only. Refresh models
+  probes the saved host, not the Base URL draft: after changing the Host,
+  press Apply & Test first. Providers without `/v1/models` (some compatibility
+  layers) still work when the model ID is typed.
 - **Weights missing** — Settings → Memory → Download Weights, or run
   `rustybot assets download --weights`.
 - **Installer cannot install Command Line Tools** — `xcode-select --install`
@@ -168,6 +171,25 @@ until then the engine falls back to tiktoken o200k. The active counter is shown,
 and approximate counters are flagged. Tokenizer changes apply to the next
 message and trigger a hot-buffer token recount. The detailed tokenizer asset
 list and download-all action remain in the Memory tab.
+
+## Provider host presets
+
+Settings → Model and onboarding show a **Host** menu before the Base URL field.
+It offers local OpenAI-compatible servers (Ollama on 11434, LM Studio on 1234,
+llama.cpp on 8080, vLLM on 8000) and cloud endpoints (OpenAI, Anthropic, Google
+Gemini, DeepSeek, Groq, Mistral, OpenRouter, xAI, Together AI). Anthropic and
+Gemini are reached through their OpenAI-compatible endpoints. Azure is not
+listed because its deployment-specific path and `api-version` query cannot be
+expressed as a base URL here.
+
+Choosing a preset only replaces the draft Base URL; it never saves settings or
+opens a connection, and the field stays editable for custom hosts. While the
+draft differs from the saved host, the model catalog and Refresh models button
+are hidden and a hint asks you to Apply & Test, which saves a typed API key,
+persists model and base URL, and probes the new host. Refresh models always
+probes the saved host, not the draft. The API key is a single Keychain item, so
+switching hosts reuses the stored key; replace or clear it when the provider
+changes.
 
 ## Model switching
 

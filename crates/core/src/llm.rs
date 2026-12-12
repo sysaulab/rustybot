@@ -184,7 +184,7 @@ fn tool(name: &str, description: &str, parameters: serde_json::Value) -> ToolSpe
     }
 }
 
-/// The four production tools, plus the spike-only promote tool when requested.
+/// The five production tools, plus the spike-only promote tool when requested.
 pub fn tool_specs(debug_tools: bool) -> Vec<ToolSpec> {
     let mut tools = vec![
         tool(
@@ -244,6 +244,20 @@ pub fn tool_specs(debug_tools: bool) -> Vec<ToolSpec> {
                     "link_to_node_ids": {"type": "array", "items": {"type": "string"}}
                 },
                 "required": ["kind", "content"],
+                "additionalProperties": false
+            }),
+        ),
+        tool(
+            "memory_modify",
+            "Correct an existing memory that is factually wrong or incomplete. Replaces the node's entire content with the content you provide (it is not a patch or an append) and re-embeds it. The node keeps its id, kind, provenance, and salience: a correction is not a reinforcement. Pass a node_id obtained from memory_recall or memory_expand. Optionally pass event_year to correct the date; omit event_year to leave the existing date unchanged. Use memory_commit for brand-new memories.",
+            serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "node_id": {"type": "string"},
+                    "content": {"type": "string"},
+                    "event_year": {"type": "integer"}
+                },
+                "required": ["node_id", "content"],
                 "additionalProperties": false
             }),
         ),

@@ -8,22 +8,28 @@ import SwiftUI
 struct ChatTypography: Equatable, Sendable {
     let scale: CGFloat
 
-    private func font(_ style: NSFont.TextStyle) -> Font {
+    private func scaledFont(_ style: NSFont.TextStyle) -> NSFont {
         let base = NSFont.preferredFont(forTextStyle: style)
-        let scaled = NSFont(
+        return NSFont(
             descriptor: base.fontDescriptor,
             size: base.pointSize * scale
         ) ?? base
-        return Font(scaled as CTFont)
     }
 
-    private func monospaced(_ style: NSFont.TextStyle) -> Font {
+    private func scaledMonospacedFont(_ style: NSFont.TextStyle) -> NSFont {
         let base = NSFont.preferredFont(forTextStyle: style)
-        let font = NSFont.monospacedSystemFont(
+        return NSFont.monospacedSystemFont(
             ofSize: base.pointSize * scale,
             weight: .regular
         )
-        return Font(font as CTFont)
+    }
+
+    private func font(_ style: NSFont.TextStyle) -> Font {
+        Font(scaledFont(style) as CTFont)
+    }
+
+    private func monospaced(_ style: NSFont.TextStyle) -> Font {
+        Font(scaledMonospacedFont(style) as CTFont)
     }
 
     var body: Font { font(.body) }
@@ -36,6 +42,16 @@ struct ChatTypography: Equatable, Sendable {
     var title3Bold: Font { font(.title3).bold() }
     var monospacedCallout: Font { monospaced(.callout) }
     var monospacedCaption: Font { monospaced(.caption1) }
+
+    // AppKit variants for text that renders in an `NSTextView`.
+    var nsBody: NSFont { scaledFont(.body) }
+    var nsCaption: NSFont { scaledFont(.caption1) }
+    var nsHeadline: NSFont { scaledFont(.headline) }
+    var nsTitle3: NSFont { scaledFont(.title3) }
+    var nsTitle3Bold: NSFont {
+        NSFontManager.shared.convert(nsTitle3, toHaveTrait: .boldFontMask)
+    }
+    var nsMonospacedCallout: NSFont { scaledMonospacedFont(.callout) }
 
     var lineHeight: CGFloat { 20 * scale }
     var editorChrome: CGFloat { 18 * scale }

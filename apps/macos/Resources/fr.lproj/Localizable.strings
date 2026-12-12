@@ -20,10 +20,11 @@
 "Active" = "Actif";
 "Advanced" = "Avancé";
 "Alias or path set outside the app; the engine will resolve it or fall back." = "Alias ou chemin défini hors de l’application ; le moteur le résoudra ou utilisera un repli.";
-"API key (optional for local Ollama)" = "Clé API (facultative pour Ollama local)";
+"API key (optional for local servers)" = "Clé API (facultative pour les serveurs locaux)";
 "API key" = "Clé API";
 "Applies to the next message" = "S’applique au prochain message";
 "Apply & Test" = "Appliquer et tester";
+"Apply & Test to load models for this host." = "Appliquer et tester pour charger les modèles de cet hôte.";
 "Approximate cl100k fallback." = "Repli approximatif cl100k.";
 "Approximate counts; choose a cached family tokenizer for exact counts." = "Comptes approximatifs ; choisissez un tokeniseur de famille en cache pour des comptes exacts.";
 "Approximate fallback for unknown families." = "Repli approximatif pour les familles inconnues.";
@@ -58,12 +59,15 @@
 "Context window" = "Fenêtre de contexte";
 "Context" = "Contexte";
 "Conversation" = "Conversation";
+"Copied" = "Copié";
 "Copy code" = "Copier le code";
+"Copy response" = "Copier la réponse";
 "Core Anchor" = "Ancre centrale";
 "Could not save" = "Impossible d’enregistrer";
 "Couldn’t load conversation history." = "Impossible de charger l’historique de la conversation.";
 "Credentials" = "Identifiants";
 "Current: %@" = "Actuel : %@";
+"Custom…" = "Personnalisé…";
 "Custom tokenizer.json path…" = "Chemin personnalisé vers tokenizer.json…";
 "Data" = "Données";
 "Decrease Font Size" = "Réduire la taille de police";
@@ -97,6 +101,7 @@
 "Focused" = "Ciblée";
 "General" = "Général";
 "Hash (development)" = "Hash (développement)";
+"Host" = "Hôte";
 "Hot buffer" = "Tampon actif";
 "Import" = "Importation";
 "Increase Font Size" = "Agrandir la taille de police";
@@ -184,6 +189,7 @@
 "The model provider could not be reached." = "Le fournisseur du modèle est injoignable.";
 "The name appears in the system prompt and the empty-chat welcome." = "Le nom apparaît dans l’invite système et dans l’accueil de la conversation vide.";
 "The prompt cannot be empty." = "L’invite ne peut pas être vide.";
+"The stored API key will be sent to this host. Replace it below if it belongs to another provider." = "La clé API enregistrée sera envoyée à cet hôte. Remplacez-la ci-dessous si elle appartient à un autre fournisseur.";
 "thinking" = "réflexion";
 "Thinking…" = "Réflexion…";
 "This model does not advertise tool calling; memory tools may be ignored." = "Ce modèle n’annonce pas la prise en charge des outils ; les outils de mémoire risquent d’être ignorés.";

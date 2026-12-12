@@ -38,9 +38,13 @@ enum AppLanguagePreference: String, CaseIterable, Identifiable {
 /// Loads the app-owned Localizable.strings for one language. Keys are the
 /// English source strings; missing translations fall back to English and then
 /// to the key so the app never shows an empty label.
-struct Localizer {
+struct Localizer: Equatable {
     let language: String
     private let bundle: Bundle?
+
+    static func == (lhs: Localizer, rhs: Localizer) -> Bool {
+        lhs.language == rhs.language
+    }
 
     init(language: String) {
         self.language = language

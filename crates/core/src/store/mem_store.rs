@@ -152,6 +152,44 @@ impl MemoryStore for MemStore {
         Ok(())
     }
 
+    fn delete_edge(
+        &self,
+        tenant: TenantId,
+        from: NodeId,
+        to: NodeId,
+        kind: EdgeKind,
+    ) -> StoreResult<()> {
+        let mut st = self.lock();
+        st.adj_out.remove(&edge_out_key(tenant, from, kind, to));
+        st.adj_in.remove(&edge_in_key(tenant, to, kind, from));
+        Ok(())
+    }
+
+    fn delete_edges_of_kind(&self, tenant: TenantId, kind: EdgeKind) -> StoreResult<usize> {
+        let mut st = self.lock();
+        let prefix = tenant_prefix(tenant);
+        let kind_byte = kind.as_u8();
+        let out_keys: Vec<[u8; 49]> = st
+            .adj_out
+            .keys()
+            .filter(|key| key.starts_with(&prefix) && key[32] == kind_byte)
+            .copied()
+            .collect();
+        let in_keys: Vec<[u8; 49]> = st
+            .adj_in
+            .keys()
+            .filter(|key| key.starts_with(&prefix) && key[32] == kind_byte)
+            .copied()
+            .collect();
+        for key in &out_keys {
+            st.adj_out.remove(key);
+        }
+        for key in &in_keys {
+            st.adj_in.remove(key);
+        }
+        Ok(out_keys.len())
+    }
+
     fn neighbors(
         &self,
         tenant: TenantId,

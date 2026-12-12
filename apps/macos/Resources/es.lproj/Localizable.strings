@@ -20,10 +20,11 @@
 "Active" = "Activo";
 "Advanced" = "Avanzado";
 "Alias or path set outside the app; the engine will resolve it or fall back." = "Alias o ruta definidos fuera de la app; el motor lo resolverá o usará un respaldo.";
-"API key (optional for local Ollama)" = "Clave de API (opcional para Ollama local)";
+"API key (optional for local servers)" = "Clave de API (opcional para servidores locales)";
 "API key" = "Clave de API";
 "Applies to the next message" = "Se aplica al próximo mensaje";
 "Apply & Test" = "Aplicar y probar";
+"Apply & Test to load models for this host." = "Aplicar y probar para cargar los modelos de este servidor.";
 "Approximate cl100k fallback." = "Respaldo aproximado cl100k.";
 "Approximate counts; choose a cached family tokenizer for exact counts." = "Recuentos aproximados; elige un tokenizador de familia en caché para obtener recuentos exactos.";
 "Approximate fallback for unknown families." = "Respaldo aproximado para familias desconocidas.";
@@ -58,12 +59,15 @@
 "Context window" = "Ventana de contexto";
 "Context" = "Contexto";
 "Conversation" = "Conversación";
+"Copied" = "Copiado";
 "Copy code" = "Copiar código";
+"Copy response" = "Copiar la respuesta";
 "Core Anchor" = "Ancla central";
 "Could not save" = "No se pudo guardar";
 "Couldn’t load conversation history." = "No se pudo cargar el historial de la conversación.";
 "Credentials" = "Credenciales";
 "Current: %@" = "Actual: %@";
+"Custom…" = "Personalizado…";
 "Custom tokenizer.json path…" = "Ruta personalizada a tokenizer.json…";
 "Data" = "Datos";
 "Decrease Font Size" = "Reducir el tamaño de la letra";
@@ -97,6 +101,7 @@
 "Focused" = "Enfocada";
 "General" = "General";
 "Hash (development)" = "Hash (desarrollo)";
+"Host" = "Servidor";
 "Hot buffer" = "Búfer activo";
 "Import" = "Importación";
 "Increase Font Size" = "Aumentar el tamaño de la letra";
@@ -184,6 +189,7 @@
 "The model provider could not be reached." = "No se pudo contactar con el proveedor del modelo.";
 "The name appears in the system prompt and the empty-chat welcome." = "El nombre aparece en la instrucción del sistema y en la bienvenida del chat vacío.";
 "The prompt cannot be empty." = "La instrucción no puede estar vacía.";
+"The stored API key will be sent to this host. Replace it below if it belongs to another provider." = "La clave de API guardada se enviará a este servidor. Cámbiala abajo si pertenece a otro proveedor.";
 "thinking" = "razonamiento";
 "Thinking…" = "Pensando…";
 "This model does not advertise tool calling; memory tools may be ignored." = "Este modelo no anuncia llamadas a herramientas; es posible que se ignoren las herramientas de memoria.";

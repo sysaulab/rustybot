@@ -266,6 +266,95 @@ impl MemoryStore for RedbStore {
         Ok(())
     }
 
+    fn delete_edge(
+        &self,
+        tenant: TenantId,
+        from: NodeId,
+        to: NodeId,
+        kind: EdgeKind,
+    ) -> StoreResult<()> {
+        let mut w = self.db.begin_write().map_err(redb_err)?;
+        w.set_durability(if self.sync {
+            Durability::Immediate
+        } else {
+            Durability::None
+        })
+        .map_err(redb_err)?;
+        {
+            let mut out = w.open_table(ADJ_OUT).map_err(redb_err)?;
+            let mut inn = w.open_table(ADJ_IN).map_err(redb_err)?;
+            let ok = edge_out_key(tenant, from, kind, to);
+            let ik = edge_in_key(tenant, to, kind, from);
+            out.remove(&ok[..]).map_err(redb_err)?;
+            inn.remove(&ik[..]).map_err(redb_err)?;
+        }
+        w.commit().map_err(redb_err)?;
+        Ok(())
+    }
+
+    fn delete_edges_of_kind(&self, tenant: TenantId, kind: EdgeKind) -> StoreResult<usize> {
+        let mut w = self.db.begin_write().map_err(redb_err)?;
+        w.set_durability(if self.sync {
+            Durability::Immediate
+        } else {
+            Durability::None
+        })
+        .map_err(redb_err)?;
+        let removed;
+        {
+            let mut out = w.open_table(ADJ_OUT).map_err(redb_err)?;
+            let mut inn = w.open_table(ADJ_IN).map_err(redb_err)?;
+            let prefix = tenant_prefix(tenant);
+            let lo: &[u8] = &prefix[..];
+            let hi = upper_bound(&prefix);
+            let kind_byte = kind.as_u8();
+            let mut out_keys: Vec<Vec<u8>> = Vec::new();
+            let mut in_keys: Vec<Vec<u8>> = Vec::new();
+
+            if let Some(hi) = &hi {
+                for item in out.range(lo..hi.as_slice()).map_err(redb_err)? {
+                    let (key, _) = item.map_err(redb_err)?;
+                    let key = key.value();
+                    if key.starts_with(&prefix) && key[32] == kind_byte {
+                        out_keys.push(key.to_vec());
+                    }
+                }
+                for item in inn.range(lo..hi.as_slice()).map_err(redb_err)? {
+                    let (key, _) = item.map_err(redb_err)?;
+                    let key = key.value();
+                    if key.starts_with(&prefix) && key[32] == kind_byte {
+                        in_keys.push(key.to_vec());
+                    }
+                }
+            } else {
+                for item in out.range(lo..).map_err(redb_err)? {
+                    let (key, _) = item.map_err(redb_err)?;
+                    let key = key.value();
+                    if key.starts_with(&prefix) && key[32] == kind_byte {
+                        out_keys.push(key.to_vec());
+                    }
+                }
+                for item in inn.range(lo..).map_err(redb_err)? {
+                    let (key, _) = item.map_err(redb_err)?;
+                    let key = key.value();
+                    if key.starts_with(&prefix) && key[32] == kind_byte {
+                        in_keys.push(key.to_vec());
+                    }
+                }
+            }
+
+            for key in &out_keys {
+                out.remove(key.as_slice()).map_err(redb_err)?;
+            }
+            for key in &in_keys {
+                inn.remove(key.as_slice()).map_err(redb_err)?;
+            }
+            removed = out_keys.len();
+        }
+        w.commit().map_err(redb_err)?;
+        Ok(removed)
+    }
+
     fn neighbors(
         &self,
         tenant: TenantId,

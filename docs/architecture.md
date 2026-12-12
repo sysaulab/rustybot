@@ -18,7 +18,8 @@
   - `salience`: provenance/kind salience, decay, floors, reinforcement.
   - `scratchpad`: sectioned, versioned, hard 1000-token cap with CAS.
   - `retrieval`: vector cache, focused hop-and-jump, biography walks.
-  - `memory`: commit/promote/era rollup, hot-buffer compaction, extraction.
+  - `memory`: commit/modify/promote/era rollup, timeline rebuild, hot-buffer
+    compaction, extraction.
   - `ambient`: scratchpad + newest compaction summary + era anchors.
   - `llm` / `sse` / `openai`: provider-neutral messages, streaming events, SSE
     parsing, OpenAI-compatible client with non-streaming fallbacks.

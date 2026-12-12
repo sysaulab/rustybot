@@ -76,6 +76,8 @@ pub struct RunSummary {
     pub reasoning_commits: usize,
     pub conversation_commits: usize,
     pub promotions: usize,
+    #[serde(default)]
+    pub memory_modifications: usize,
     pub recall_calls: usize,
     pub expand_calls: usize,
     pub scratchpad_edits: usize,

@@ -3,7 +3,7 @@ import SwiftUI
 struct ChatView: View {
     @Environment(AppState.self) private var app
     @Environment(\.loc) private var loc
-    @State private var input = ""
+    @State private var draft = ComposerDraft()
     @FocusState private var composerFocused: Bool
 
     private var typography: ChatTypography {
@@ -23,13 +23,9 @@ struct ChatView: View {
                 }
 
                 ComposerView(
-                    text: $input,
+                    draft: draft,
                     isStreaming: app.isStreaming,
-                    onSend: {
-                        let message = input
-                        input = ""
-                        app.send(message)
-                    },
+                    onSend: { app.send($0) },
                     onStop: { app.stop() },
                     composerFocused: $composerFocused
                 )
@@ -80,7 +76,7 @@ struct ChatView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             EmptyChatView(botName: app.botName) { suggestion in
-                input = suggestion
+                draft.text = suggestion
                 composerFocused = true
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -173,25 +169,32 @@ struct EmptyChatView: View {
 struct ComposerView: View {
     @Environment(\.loc) private var loc
     @Environment(\.chatTypography) private var typography
-    @Binding var text: String
+    @Bindable var draft: ComposerDraft
     let isStreaming: Bool
-    let onSend: () -> Void
+    let onSend: (String) -> Void
     let onStop: () -> Void
     @FocusState.Binding var composerFocused: Bool
 
     private var canSend: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var editorHeight: CGFloat {
-        let lines = min(max(text.components(separatedBy: "\n").count, 1), 8)
+        let lines = min(max(draft.text.components(separatedBy: "\n").count, 1), 8)
         return CGFloat(lines) * typography.lineHeight + typography.editorChrome
+    }
+
+    private func submit() {
+        guard canSend, !isStreaming else { return }
+        let message = draft.text
+        draft.text = ""
+        onSend(message)
     }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
             ZStack(alignment: .topLeading) {
-                if text.isEmpty {
+                if draft.text.isEmpty {
                     Text(loc.t("Message Rustybot…"))
                         .font(typography.body)
                         .foregroundStyle(.secondary)
@@ -200,7 +203,7 @@ struct ComposerView: View {
                         .allowsHitTesting(false)
                 }
 
-                TextEditor(text: $text)
+                TextEditor(text: $draft.text)
                     .scrollContentBackground(.hidden)
                     .scrollIndicators(.never)
                     .font(typography.body)
@@ -216,9 +219,7 @@ struct ComposerView: View {
                         if press.modifiers.contains(.shift) {
                             return .ignored
                         }
-                        if canSend && !isStreaming {
-                            onSend()
-                        }
+                        submit()
                         return .handled
                     }
             }
@@ -238,7 +239,7 @@ struct ComposerView: View {
                 .keyboardShortcut(".", modifiers: .command)
                 .help(loc.t("Stop response (⌘.)"))
             } else {
-                Button(action: onSend) {
+                Button(action: submit) {
                     Image(systemName: "arrow.up")
                         .frame(width: 22, height: 22)
                 }

@@ -88,6 +88,7 @@ pub struct AgentOutcome {
     pub reasoning_commits: Vec<MemoryNode>,
     pub conversation_commits: Vec<MemoryNode>,
     pub promotions: usize,
+    pub memory_modifications: usize,
     pub recall_calls: usize,
     pub expand_calls: usize,
     pub scratchpad_edits: usize,
@@ -124,6 +125,7 @@ impl AgentOutcome {
             reasoning_commits: self.reasoning_commits.len(),
             conversation_commits: self.conversation_commits.len(),
             promotions: self.promotions,
+            memory_modifications: self.memory_modifications,
             recall_calls: self.recall_calls,
             expand_calls: self.expand_calls,
             scratchpad_edits: self.scratchpad_edits,
@@ -329,6 +331,7 @@ impl<'a> Runner<'a> {
             "memory_expand" => self.expand(&call.arguments),
             "scratchpad_edit" => self.scratchpad_edit(&call.arguments),
             "memory_commit" => self.commit(&call.arguments),
+            "memory_modify" => self.modify(&call.arguments),
             "memory_promote" if self.cfg.debug_tools => self.promote_call(&call.arguments),
             other => Err(anyhow!("unknown tool {other}")),
         };
@@ -542,6 +545,57 @@ impl<'a> Runner<'a> {
             "event_year": node.event_year,
             "linked": links.iter().map(|n| n.to_string()).collect::<Vec<_>>(),
             "has_vector": true,
+        }))
+    }
+
+    fn modify(&mut self, args: &Value) -> Result<Value> {
+        let node_id = parse_node_id(
+            args.get("node_id")
+                .and_then(Value::as_str)
+                .context("node_id is required")?,
+        )?;
+        let content = args
+            .get("content")
+            .and_then(Value::as_str)
+            .context("content is required")?;
+        let event_year = args
+            .get("event_year")
+            .and_then(Value::as_i64)
+            .map(|v| v as i32);
+
+        if self.store.get_node(self.tenant, node_id)?.is_none() {
+            return Ok(error_json(
+                "node_not_found",
+                &format!(
+                    "memory node {node_id} not found; use memory_recall or memory_expand to get a valid node_id"
+                ),
+            ));
+        }
+
+        let outcome = memory::modify(
+            self.store,
+            self.embedder,
+            self.tenant,
+            node_id,
+            content,
+            event_year,
+            self.now_ms,
+        )?;
+        if outcome.changed {
+            self.cache = None;
+            self.outcome.memory_modifications += 1;
+        }
+        Ok(json!({
+            "ok": true,
+            "node_id": outcome.node.id.to_string(),
+            "kind": outcome.node.kind.as_str(),
+            "provenance": outcome.node.provenance.as_str(),
+            "salience": outcome.node.salience_anchor,
+            "event_year": outcome.node.event_year,
+            "content": memory::truncate_chars(&outcome.node.content, self.cfg.result_content_chars),
+            "changed": outcome.changed,
+            "year_changed": outcome.year_changed,
+            "timeline_rebuilt": outcome.timeline_rebuilt,
         }))
     }
 
@@ -1049,6 +1103,14 @@ pub async fn run_agent_streaming(
                 match call.name.as_str() {
                     "scratchpad_edit" => emit_scratchpad(sink, turn_id, &result),
                     "memory_commit" | "memory_promote" => {
+                        emit_committed_node(store, sink, tenant, turn_id, &result, now)
+                    }
+                    "memory_modify"
+                        if result
+                            .get("changed")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(true) =>
+                    {
                         emit_committed_node(store, sink, tenant, turn_id, &result, now)
                     }
                     _ => {}

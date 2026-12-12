@@ -1,15 +1,11 @@
 import RustybotKit
 import SwiftUI
 
-struct MessageView: View {
-    @Environment(AppState.self) private var app
-    @Environment(\.loc) private var loc
-    @Environment(\.chatTypography) private var typography
+struct MessageView: View, Equatable {
     let item: ChatItem
-
-    private var showsProcess: Bool {
-        app.settings?.showReasoning ?? true
-    }
+    let showsProcess: Bool
+    let typography: ChatTypography
+    let loc: Localizer
 
     var body: some View {
         switch item.role {
@@ -33,8 +29,16 @@ struct MessageView: View {
                 }
 
                 if !item.text.isEmpty {
-                    MarkdownText(text: item.text)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 4) {
+                        MarkdownText(text: item.text)
+                        CopyButton(
+                            text: item.text,
+                            titleKey: "Copy response",
+                            copiedKey: "Copied"
+                        )
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 } else if item.isStreaming {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)

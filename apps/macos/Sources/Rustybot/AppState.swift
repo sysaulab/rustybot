@@ -70,6 +70,14 @@ final class AppState {
     private var conversationRefreshGeneration = 0
     private var isStarting = false
 
+    // Streamed deltas are buffered and applied at a bounded cadence. Applying
+    // every token rebuilt the whole reply's attributed string and layout.
+    @ObservationIgnored private var pendingAssistantText = ""
+    @ObservationIgnored private var pendingReasoningText = ""
+    @ObservationIgnored private var flushTask: Task<Void, Never>?
+    @ObservationIgnored private var flushGeneration = 0
+    @ObservationIgnored private var activeAssistantId: UUID?
+
     init() {
         let raw = UserDefaults.standard.string(forKey: "rustybot.languagePreference") ?? "system"
         languagePreference = AppLanguagePreference(rawValue: raw) ?? .system
@@ -216,11 +224,15 @@ final class AppState {
     func send(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isStreaming else { return }
+        cancelPendingFlush()
+        pendingAssistantText.removeAll(keepingCapacity: true)
+        pendingReasoningText.removeAll(keepingCapacity: true)
         liveMessages = [
             ChatItem(role: .user, text: trimmed),
             ChatItem(role: .assistant, text: "", isStreaming: true),
         ]
         let assistantId = liveMessages[1].id
+        activeAssistantId = assistantId
         isStreaming = true
         isThinking = true
         streamingModel = modelName
@@ -237,11 +249,15 @@ final class AppState {
                 }
             } catch {
                 streamFailed = true
+                flushPendingNow(assistantId: assistantId)
                 update(assistantId) {
                     $0.errorMessage = localizedError(error)
                     $0.isStreaming = false
                 }
             }
+            // A stream that ends without a terminal event still has to show
+            // any buffered tail before the live items are refreshed.
+            flushPendingNow(assistantId: assistantId)
             isThinking = false
             activeTurnId = nil
             streamingModel = nil
@@ -254,11 +270,13 @@ final class AppState {
                 if refreshed { liveMessages = [] }
                 isStreaming = false
             }
+            activeAssistantId = nil
             await refreshInspector()
         }
     }
 
     func stop() {
+        flushPendingNow(assistantId: activeAssistantId)
         guard let turnId = activeTurnId else { return }
         Task {
             _ = try? await client.request(
@@ -271,6 +289,7 @@ final class AppState {
 
     private func handle(_ envelope: ServiceEnvelope, assistantId: UUID) async {
         if envelope.event == "finished" || envelope.event == "cancelled" {
+            flushPendingNow(assistantId: assistantId)
             if let data = envelope.data, let summary = try? data.decode(RunSummary.self) {
                 update(assistantId) {
                     $0.usage = summary.lastUsage
@@ -299,13 +318,13 @@ final class AppState {
         case "started":
             activeTurnId = event.turnId
         case "assistant_delta":
-            isThinking = false
+            if isThinking { isThinking = false }
             if let text = event.text {
-                update(assistantId) { $0.text += text }
+                enqueueAssistantDelta(text, assistantId: assistantId)
             }
         case "reasoning_delta":
             if let text = event.text {
-                update(assistantId) { $0.reasoning += text }
+                enqueueReasoningDelta(text, assistantId: assistantId)
             }
         case "tool_call_started":
             let activity = ToolActivity(
@@ -341,10 +360,14 @@ final class AppState {
                 update(assistantId) { $0.context = context }
             }
         case "assistant_message":
+            // This event carries the canonical text for the iteration; flush
+            // anything buffered so reasoning/late text is not lost.
+            flushPendingNow(assistantId: assistantId)
             if let content = event.content {
                 update(assistantId) { $0.text = content }
             }
         case "error":
+            flushPendingNow(assistantId: assistantId)
             update(assistantId) {
                 $0.errorMessage = localizedError(code: event.code, message: event.message)
                 $0.isStreaming = false
@@ -361,6 +384,73 @@ final class AppState {
         }
         if let index = persistedMessages.firstIndex(where: { $0.id == id }) {
             mutate(&persistedMessages[index])
+        }
+    }
+
+    // MARK: - Streamed delta coalescing
+
+    /// Each flush re-parses and re-lays out the whole reply, so the interval
+    /// grows with the reply length to keep the work per second bounded.
+    private var flushIntervalNanoseconds: UInt64 {
+        let textChars = (liveMessages.last?.text.count ?? 0) + pendingAssistantText.count
+        let reasoningChars = (liveMessages.last?.reasoning.count ?? 0) + pendingReasoningText.count
+        switch max(textChars, reasoningChars) {
+        case ..<4_000: return 50_000_000
+        case ..<16_000: return 100_000_000
+        case ..<48_000: return 200_000_000
+        default: return 250_000_000
+        }
+    }
+
+    private func enqueueAssistantDelta(_ text: String, assistantId: UUID) {
+        guard !text.isEmpty else { return }
+        pendingAssistantText += text
+        scheduleFlush(assistantId: assistantId)
+    }
+
+    private func enqueueReasoningDelta(_ text: String, assistantId: UUID) {
+        guard !text.isEmpty else { return }
+        pendingReasoningText += text
+        scheduleFlush(assistantId: assistantId)
+    }
+
+    private func scheduleFlush(assistantId: UUID) {
+        activeAssistantId = assistantId
+        guard flushTask == nil else { return }
+        let generation = flushGeneration
+        let interval = flushIntervalNanoseconds
+        flushTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: interval)
+            guard let self, generation == self.flushGeneration else { return }
+            guard !Task.isCancelled else {
+                self.flushTask = nil
+                return
+            }
+            self.flushPending(assistantId: assistantId)
+            self.flushTask = nil
+        }
+    }
+
+    private func cancelPendingFlush() {
+        flushGeneration &+= 1
+        flushTask?.cancel()
+        flushTask = nil
+    }
+
+    private func flushPendingNow(assistantId: UUID?) {
+        cancelPendingFlush()
+        flushPending(assistantId: assistantId)
+    }
+
+    private func flushPending(assistantId: UUID?) {
+        let text = pendingAssistantText
+        let reasoning = pendingReasoningText
+        pendingAssistantText.removeAll(keepingCapacity: true)
+        pendingReasoningText.removeAll(keepingCapacity: true)
+        guard let assistantId, !text.isEmpty || !reasoning.isEmpty else { return }
+        update(assistantId) {
+            $0.text += text
+            $0.reasoning += reasoning
         }
     }
 

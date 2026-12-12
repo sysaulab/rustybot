@@ -231,6 +231,28 @@ pub trait MemoryStore: Send + Sync {
         }
         Ok(())
     }
+    /// Remove one directed edge. Idempotent: a missing edge is not an error.
+    fn delete_edge(
+        &self,
+        tenant: TenantId,
+        from: NodeId,
+        to: NodeId,
+        kind: EdgeKind,
+    ) -> StoreResult<()>;
+    /// Remove every edge of `kind` for `tenant` in both adjacency directions.
+    /// The default is a portable fallback; backends override it so the purge
+    /// happens in one transaction.
+    fn delete_edges_of_kind(&self, tenant: TenantId, kind: EdgeKind) -> StoreResult<usize> {
+        let nodes = self.scan_nodes(tenant, &NodeFilter::default(), usize::MAX)?;
+        let mut removed = 0;
+        for node in nodes {
+            for edge in self.neighbors(tenant, node.id, Direction::Out, &[kind], usize::MAX)? {
+                self.delete_edge(tenant, edge.from, edge.to, kind)?;
+                removed += 1;
+            }
+        }
+        Ok(removed)
+    }
     fn neighbors(
         &self,
         tenant: TenantId,

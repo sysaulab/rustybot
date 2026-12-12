@@ -21,6 +21,10 @@ struct ConversationTimelineView: View {
     @State private var topTriggerArmed = false
     @State private var followsBottom = true
 
+    private var showsProcess: Bool {
+        app.settings?.showReasoning ?? true
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -30,8 +34,14 @@ struct ConversationTimelineView: View {
                     }
 
                     ForEach(app.messages) { item in
-                        MessageView(item: item)
-                            .id(item.id)
+                        MessageView(
+                            item: item,
+                            showsProcess: showsProcess,
+                            typography: typography,
+                            loc: loc
+                        )
+                        .equatable()
+                        .id(item.id)
                     }
 
                     Color.clear
