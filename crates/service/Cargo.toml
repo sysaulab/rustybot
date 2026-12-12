@@ -1,0 +1,31 @@
+[package]
+name = "rustybot-service"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "rustybot-service"
+path = "src/main.rs"
+
+[lib]
+name = "rustybot_service"
+path = "src/lib.rs"
+
+[dependencies]
+rustybot-core = { path = "../core", features = ["fastembed"] }
+anyhow.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+libc = "0.2"
+
+[dev-dependencies]
+tempfile.workspace = true

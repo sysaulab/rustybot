@@ -1,0 +1,35 @@
+[package]
+name = "rustybot-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "rustybot_core"
+path = "src/lib.rs"
+
+[features]
+default = []
+fastembed = ["dep:fastembed"]
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+futures-util.workspace = true
+redb.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tiktoken-rs.workspace = true
+tokenizers.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+fastembed = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true

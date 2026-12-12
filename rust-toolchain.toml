@@ -1,0 +1,5 @@
+[toolchain]
+# The active stable toolchain is 1.94.1. Pin to stable rather than a numbered
+# toolchain to avoid a metered reinstall; set `channel = "1.94.1"` if you want
+# bit-for-bit reproducibility and already have it installed.
+channel = "stable"

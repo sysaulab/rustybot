@@ -1,0 +1,3 @@
+/* Rustybot — English base table.
+   The localizer falls back to the key for English, so this file only
+   advertises the localization to the bundle. */

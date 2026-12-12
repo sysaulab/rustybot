@@ -1,0 +1,11 @@
+/target
+/dist
+/build/*
+!/build/icon.icns
+/apps/macos/.build
+/.build
+/.fastembed_cache
+.DS_Store
+**/.DS_Store
+*.part
+*.profraw
