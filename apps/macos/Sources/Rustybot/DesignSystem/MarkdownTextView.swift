@@ -23,6 +23,11 @@ struct MarkdownTextView: NSViewRepresentable {
         textView.textColor = .labelColor
         textView.textContainerInset = .zero
         textView.textContainer?.lineFragmentPadding = 0
+        // Content-sized (non-scrolling) layout: the container tracks the width
+        // SwiftUI proposes and grows to the full content height. The clamps below
+        // are required: without them the content-sized text view resizes its own
+        // frame mid-layout-pass, which invalidates SwiftUI's hosting constraints
+        // and crashes via -[NSWindow _postWindowNeedsUpdateConstraints].
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
@@ -49,7 +54,7 @@ struct MarkdownTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ textView: SelectableTextView, context: Context) {
-        context.coordinator.updateInputs(
+        context.coordinator.update(
             text: text,
             typography: typography,
             codeLabel: codeLabel,
@@ -62,15 +67,10 @@ struct MarkdownTextView: NSViewRepresentable {
         nsView: SelectableTextView,
         context: Context
     ) -> CGSize? {
-        // SwiftUI can measure before `updateNSView` runs; keep the storage in
-        // sync so the measurement matches this representable. Normally a no-op.
-        context.coordinator.updateInputs(
-            text: text,
-            typography: typography,
-            codeLabel: codeLabel,
-            to: nsView
-        )
-
+        // Pure measurement: derive the width, then measure the input text with
+        // a detached layout manager. This must not mutate `nsView`, which
+        // AppKit can re-measure in the middle of a layout pass (for example
+        // when the inspector split view resizes the chat pane).
         let width: CGFloat
         if let proposed = proposal.width, proposed.isFinite, proposed > 0 {
             width = proposed
@@ -85,7 +85,9 @@ struct MarkdownTextView: NSViewRepresentable {
         let height = context.coordinator.measuredHeight(
             width: width,
             inset: nsView.textContainerInset,
-            storage: nsView.textStorage
+            text: text,
+            typography: typography,
+            codeLabel: codeLabel
         )
         return CGSize(width: width, height: height)
     }
@@ -95,19 +97,30 @@ struct MarkdownTextView: NSViewRepresentable {
         var typography: ChatTypography
         var codeLabel: String
 
-        private var lastText: String?
-        private var lastScale: CGFloat?
-        private var lastCodeLabel: String?
+        // Tracks the inputs the built attributed string was produced from.
+        private var builtText: String?
+        private var builtScale: CGFloat?
+        private var builtCodeLabel: String?
 
-        // Measurement runs on a separate layout manager so SwiftUI's width
-        // probes never disturb the live text view's own container. Heights are
-        // cached per revision and width; SwiftUI measures the same view many
-        // times per pass, and historical replies never change.
+        // Tracks the inputs last written into the live text view.
+        private var appliedText: String?
+        private var appliedScale: CGFloat?
+        private var appliedCodeLabel: String?
+
+        // Cached built string for the current inputs, reused by both the
+        // measurement path and `apply`.
+        private var built: NSAttributedString?
+
+        // Measurement runs on a fully detached text stack (its own storage,
+        // layout manager and container) so SwiftUI's width probes never touch
+        // the live text view. Heights are cached per revision and width;
+        // SwiftUI measures the same view many times per pass, and historical
+        // replies never change.
         private var revision: UInt64 = 0
         private var cachedHeights: [MeasurementKey: CGFloat] = [:]
+        private var measurementStorage: NSTextStorage?
         private var measurementManager: NSLayoutManager?
         private var measurementContainer: NSTextContainer?
-        private var measurementStorage: NSTextStorage?
 
         private struct MeasurementKey: Hashable {
             let revision: UInt64
@@ -120,7 +133,7 @@ struct MarkdownTextView: NSViewRepresentable {
             self.codeLabel = codeLabel
         }
 
-        func updateInputs(
+        func update(
             text: String,
             typography: ChatTypography,
             codeLabel: String,
@@ -132,13 +145,23 @@ struct MarkdownTextView: NSViewRepresentable {
             apply(to: view)
         }
 
-        func measuredHeight(width: CGFloat, inset: NSSize, storage: NSTextStorage?) -> CGFloat {
+        func measuredHeight(
+            width: CGFloat,
+            inset: NSSize,
+            text: String,
+            typography: ChatTypography,
+            codeLabel: String
+        ) -> CGFloat {
+            let attributed = buildIfNeeded(
+                text: text,
+                typography: typography,
+                codeLabel: codeLabel
+            )
             let usableWidth = max(1, width - inset.width * 2)
             let key = MeasurementKey(revision: revision, usableWidth: usableWidth)
             if let cached = cachedHeights[key] { return cached }
 
-            guard let storage else { return max(1, inset.height * 2 + 4) }
-            let (layoutManager, container) = measurementLayout(for: storage)
+            let (layoutManager, container) = measurementLayout(for: attributed)
             container.containerSize = NSSize(
                 width: usableWidth,
                 height: CGFloat.greatestFiniteMagnitude
@@ -154,15 +177,44 @@ struct MarkdownTextView: NSViewRepresentable {
             return height
         }
 
+        private func buildIfNeeded(
+            text: String,
+            typography: ChatTypography,
+            codeLabel: String
+        ) -> NSAttributedString {
+            let scale = typography.scale
+            if let built, builtText == text, builtScale == scale, builtCodeLabel == codeLabel {
+                return built
+            }
+
+            let attributed = MarkdownAttributedStringBuilder.build(
+                text: text,
+                typography: typography,
+                codeLabel: codeLabel
+            )
+            built = attributed
+            builtText = text
+            builtScale = scale
+            builtCodeLabel = codeLabel
+
+            revision &+= 1
+            cachedHeights.removeAll(keepingCapacity: true)
+            measurementStorage = nil
+            measurementManager = nil
+            measurementContainer = nil
+            return attributed
+        }
+
         private func measurementLayout(
-            for storage: NSTextStorage
+            for attributed: NSAttributedString
         ) -> (NSLayoutManager, NSTextContainer) {
             if let manager = measurementManager,
-               let container = measurementContainer,
-               measurementStorage === storage {
+               let container = measurementContainer {
                 return (manager, container)
             }
 
+            // Detached stack: its own storage, never the live text view's.
+            let storage = NSTextStorage(attributedString: attributed)
             let container = NSTextContainer(
                 size: NSSize(width: 1, height: CGFloat.greatestFiniteMagnitude)
             )
@@ -176,28 +228,27 @@ struct MarkdownTextView: NSViewRepresentable {
             manager.addTextContainer(container)
             storage.addLayoutManager(manager)
 
+            measurementStorage = storage
             measurementManager = manager
             measurementContainer = container
-            measurementStorage = storage
-            cachedHeights.removeAll(keepingCapacity: true)
             return (manager, container)
         }
 
         func apply(to view: NSTextView) {
-            guard lastText != text
-                || lastScale != typography.scale
-                || lastCodeLabel != codeLabel
+            let scale = typography.scale
+            guard appliedText != text
+                || appliedScale != scale
+                || appliedCodeLabel != codeLabel
             else { return }
 
-            guard let storage = view.textStorage else { return }
-
-            let selection = view.selectedRange()
-            let attributed = MarkdownAttributedStringBuilder.build(
+            let attributed = buildIfNeeded(
                 text: text,
                 typography: typography,
                 codeLabel: codeLabel
             )
+            guard let storage = view.textStorage else { return }
 
+            let selection = view.selectedRange()
             storage.beginEditing()
             storage.setAttributedString(attributed)
             storage.endEditing()
@@ -207,11 +258,9 @@ struct MarkdownTextView: NSViewRepresentable {
             let selectedLength = min(selection.length, length - location)
             view.setSelectedRange(NSRange(location: location, length: selectedLength))
 
-            lastText = text
-            lastScale = typography.scale
-            lastCodeLabel = codeLabel
-            revision &+= 1
-            cachedHeights.removeAll(keepingCapacity: true)
+            appliedText = text
+            appliedScale = scale
+            appliedCodeLabel = codeLabel
             view.needsDisplay = true
         }
 

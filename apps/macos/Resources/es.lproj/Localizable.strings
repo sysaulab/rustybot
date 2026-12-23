@@ -197,8 +197,7 @@
 "tiktoken cl100k (approximate)" = "tiktoken cl100k (aproximado)";
 "tiktoken o200k (approximate)" = "tiktoken o200k (aproximado)";
 "Timeline" = "Cronología";
-"Toggle Memory Inspector (⌘⇧M)" = "Mostrar/ocultar el inspector de memoria (⌘⇧M)";
-"Toggle Memory Inspector" = "Mostrar/ocultar el inspector de memoria";
+"Open Memory Inspector" = "Abrir el inspector de memoria";
 "Tokenizer" = "Tokenizador";
 "Tokenizers cached" = "Tokenizadores en caché";
 "Tokenizers" = "Tokenizadores";

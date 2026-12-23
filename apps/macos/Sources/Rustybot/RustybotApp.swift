@@ -25,12 +25,7 @@ struct RustybotApp: App {
                 .keyboardShortcut(".", modifiers: .command)
                 .disabled(!app.isStreaming)
 
-                Button {
-                    app.showInspector.toggle()
-                } label: {
-                    Text(app.t("Toggle Memory Inspector"))
-                }
-                .keyboardShortcut("m", modifiers: [.command, .shift])
+                OpenMemoryInspectorCommand(title: app.t("Open Memory Inspector"))
 
                 Divider()
 
@@ -84,6 +79,14 @@ struct RustybotApp: App {
                 .environment(app)
                 .frame(width: 680, height: 560)
         }
+
+        Window("Memory", id: "memory") {
+            LocalizedRoot { MemoryInspectorView() }
+                .environment(app)
+                .frame(minWidth: 360, minHeight: 480)
+        }
+        .defaultSize(width: 420, height: 640)
+        .windowResizability(.contentMinSize)
     }
 }
 
@@ -105,6 +108,20 @@ private func installWindowBridge(_ openWindow: OpenWindowAction) {
             window.deminiaturize(nil)
             window.makeKeyAndOrderFront(nil)
         }
+    }
+}
+
+struct OpenMemoryInspectorCommand: View {
+    @Environment(\.openWindow) private var openWindow
+    let title: String
+
+    var body: some View {
+        Button {
+            openWindow(id: "memory")
+        } label: {
+            Text(title)
+        }
+        .keyboardShortcut("m", modifiers: [.command, .shift])
     }
 }
 

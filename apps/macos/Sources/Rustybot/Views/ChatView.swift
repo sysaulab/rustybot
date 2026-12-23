@@ -40,18 +40,7 @@ struct ChatView: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 ContextGauge()
-                Button {
-                    app.showInspector.toggle()
-                } label: {
-                    Image(systemName: "sidebar.right")
-                }
-                .help(loc.t("Toggle Memory Inspector (⌘⇧M)"))
-
             }
-        }
-        .inspector(isPresented: $app.showInspector) {
-            MemoryInspectorView()
-                .inspectorColumnWidth(min: 320, ideal: 380, max: 520)
         }
         .onAppear { composerFocused = true }
     }

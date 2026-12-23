@@ -24,7 +24,6 @@ final class AppState {
     var activeTurnId: String?
     var banner: String?
 
-    var showInspector = false
     var inspectorTab: InspectorTab = .search
     var searchQuery = ""
     var searchMode = "focused"
